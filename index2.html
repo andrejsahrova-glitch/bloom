@@ -32,7 +32,6 @@
     letter-spacing: 0.6px;
     color: #f2f2f2;
     margin-top: 6px;
-    text-shadow: 0 0 12px rgba(255, 180, 210, 0.25);
     z-index: 2;
   }
 
@@ -61,7 +60,6 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8);
     z-index: 2;
   }
 
@@ -103,7 +101,7 @@
 
   .code-inner {
     position: relative;
-    transition: transform 0.25s linear;
+    will-change: transform;
   }
 
   .code-line {
@@ -209,23 +207,33 @@
     return el;
   });
 
+  let lastActiveIdx = -1;
   function updateCodeScroll(activeIdx) {
-    lineEls.forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+    if (activeIdx === lastActiveIdx) return;
+    if (lastActiveIdx >= 0 && lineEls[lastActiveIdx]) {
+      lineEls[lastActiveIdx].classList.remove('active');
+    }
+    if (lineEls[activeIdx]) {
+      lineEls[activeIdx].classList.add('active');
+    }
+    lastActiveIdx = activeIdx;
     const lineH = 17.05;
     const offset = Math.max(0, (activeIdx - 2.5) * lineH);
-    codeInner.style.transform = `translateY(-${offset}px)`;
+    codeInner.style.transform = `translate3d(0, -${offset}px, 0)`;
   }
 
-  // ===== 3D-РОЗА ПО СПИРАЛИ (БУКВЫ ПОВЕРНУТЫ ПО ИЗГИБУ ЛЕПЕСТКОВ) =====
+  // ===== БЫСТРАЯ 3D-РОЗА БЕЗ shadowBlur =====
   const canvas = document.getElementById('c');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true });
 
-  let dpr = 1;
+  let W = 0, H = 0, dpr = 1;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = 1; // 1x для максимальной плавности на мобильных экранах
     const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.max(1, Math.floor(W * dpr));
+    canvas.height = Math.max(1, Math.floor(H * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   window.addEventListener('resize', resize);
@@ -237,60 +245,84 @@
     return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
   }
 
-  // Слои лепестков розы: от тугой сердцевины до широких внешних лепестков
+  // Оптимизированные слои: меньше точек, но сохранена спираль и чёткость
   const LAYERS = [
-    { k: 4, r0: 0.08, r1: 0.28, h: 0.26, curl: 0.28, rows: 3, chars: 9 },
-    { k: 5, r0: 0.18, r1: 0.48, h: 0.22, curl: 0.45, rows: 3, chars: 12 },
-    { k: 6, r0: 0.30, r1: 0.72, h: 0.16, curl: 0.62, rows: 4, chars: 15 },
-    { k: 7, r0: 0.46, r1: 0.96, h: 0.08, curl: 0.78, rows: 4, chars: 18 },
-    { k: 8, r0: 0.62, r1: 1.22, h: -0.02, curl: 0.92, rows: 4, chars: 21 }
+    { k: 4, r0: 0.08, r1: 0.28, h: 0.26, curl: 0.28, rows: 2, chars: 7 },
+    { k: 5, r0: 0.18, r1: 0.48, h: 0.22, curl: 0.45, rows: 2, chars: 9 },
+    { k: 6, r0: 0.30, r1: 0.72, h: 0.16, curl: 0.62, rows: 3, chars: 11 },
+    { k: 7, r0: 0.46, r1: 0.96, h: 0.08, curl: 0.78, rows: 3, chars: 13 },
+    { k: 8, r0: 0.62, r1: 1.22, h: -0.02, curl: 0.92, rows: 3, chars: 15 }
   ];
 
-  let lastGlyphs = [];
+  // Предвычисленные цвета и шрифты, чтобы не пересоздавать строки каждый кадр
+  const pointsPool = [];
+  for (let li = 0; li < LAYERS.length; li++) {
+    const L = LAYERS[li];
+    for (let i = 0; i < L.k; i++) {
+      const basePhi = (Math.PI * 2 * i) / L.k + li * 0.72;
+      const arcSpan = (Math.PI * 2) / L.k * 0.82;
+      for (let ri = 0; ri < L.rows; ri++) {
+        const u = (ri + 1) / L.rows;
+        const isEdge = (ri === L.rows - 1);
+        const nChars = Math.max(4, Math.floor(L.chars * (0.55 + 0.45 * u)));
+        for (let ci = 0; ci < nChars; ci++) {
+          const v = ci / (nChars - 1);
+          const phi = basePhi + (v - 0.5) * arcSpan * (0.75 + 0.35 * u);
+          const cup = Math.sin(v * Math.PI);
+
+          const edgeGlow = isEdge ? 1.0 : Math.pow(u, 1.8) * 0.65;
+          const centerBoost = li === 0 ? 0.35 : 0;
+          const s = Math.max(0.15, Math.min(1.0, edgeGlow + centerBoost * 0.6 + cup * 0.15 - (1 - u) * 0.35));
+
+          const r = Math.floor(mix(95, 255, Math.pow(s, 0.7)));
+          const g = Math.floor(mix(8, 220, Math.pow(s, 2.3)));
+          const b = Math.floor(mix(38, 238, Math.pow(s, 1.6)));
+
+          pointsPool.push({
+            li, u, isEdge, cup, phi,
+            cosPhi: Math.cos(phi),
+            sinPhi: Math.sin(phi),
+            cosPhi2: Math.cos(phi + 0.08),
+            sinPhi2: Math.sin(phi + 0.08),
+            ch: WORD[(ci + ri * 2 + i) % WORD.length],
+            color: `rgb(${r},${g},${b})`,
+            r, g, b,
+            baseSize: 8.4 + li * 0.75,
+            x: 0, y: 0, depth: 0, ang: 0
+          });
+        }
+      }
+    }
+  }
+
   let particles = [];
   let dissolved = false;
   const startTime = performance.now();
 
-  function buildParticles(glyphs) {
-    particles = glyphs.map(g => ({
-      x: g.x,
-      y: g.y,
-      ang: g.ang,
-      vx: (Math.random() - 0.5) * 45 + (g.x - canvas.clientWidth / 2) * 0.4,
-      vy: (Math.random() - 0.7) * 40 - 10,
+  function buildParticles() {
+    particles = pointsPool.map(p => ({
+      x: p.x,
+      y: p.y,
+      ang: p.ang,
+      vx: (Math.random() - 0.5) * 55 + (p.x - W / 2) * 0.45,
+      vy: (Math.random() - 0.7) * 50 - 15,
       phase: Math.random() * Math.PI * 2,
-      ch: g.ch,
-      r: g.r, g: g.g, b: g.b,
-      size: g.size,
+      ch: p.ch,
+      r: p.r, g: p.g, b: p.b,
       life: 1
     }));
-  }
-
-  function projectPoint(wx, wy, wz, cy, sy, cx, sx, centerX, centerY, scale) {
-    const rx = wx * cy - wz * sy;
-    const rz = wx * sy + wz * cy;
-    const ry = wy * cx - rz * sx;
-    const depth = wy * sx + rz * cx;
-    const persp = 3.2 / (3.2 - depth * 0.42);
-    return {
-      x: centerX + rx * scale * persp,
-      y: centerY - ry * scale * persp,
-      depth,
-      persp
-    };
   }
 
   function drawFrame(now) {
     const elapsed = (now - startTime) / 1000;
     const t = elapsed % 15;
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
 
     ctx.clearRect(0, 0, W, H);
 
-    // Мягкое тёмно-розовое свечение в центре фона под розой
-    const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.min(W, H) * 0.44);
-    bgGrad.addColorStop(0, 'rgba(255, 60, 130, 0.16)');
+    // Лёгкий фоновый ореол вместо тяжёлого shadowBlur
+    const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.min(W, H) * 0.42);
+    bgGrad.addColorStop(0, 'rgba(255, 50, 125, 0.22)');
+    bgGrad.addColorStop(0.55, 'rgba(180, 20, 80, 0.08)');
     bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
@@ -303,133 +335,78 @@
     if (t < 10.6) {
       dissolved = false;
       const bloom = ease((t - 0.2) / 3.6);
+      const open = 0.35 + 0.65 * bloom;
       const yaw = t * 0.38;
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const camTilt = 0.88; // вид сверху-сбоку, чтобы была видна спираль бутона
-      const cx = Math.cos(camTilt), sx = Math.sin(camTilt);
-
+      const cx = Math.cos(0.88), sx = Math.sin(0.88);
       const scale = Math.min(W, H) * 0.36;
       const centerX = W / 2;
       const centerY = H / 2 + 4;
 
-      const glyphs = [];
+      for (let i = 0; i < pointsPool.length; i++) {
+        const p = pointsPool[i];
+        const L = LAYERS[p.li];
+        const rad = mix(L.r0, L.r1, p.u) * open * (0.86 + 0.18 * p.cup);
+        const wy = L.h * (1 - p.u * 0.35) + p.u * p.u * L.curl * 0.14 * open + p.cup * 0.08 * (1 + p.u * 0.4);
 
-      // Собираем все буквы по спиральным дугам лепестков
-      for (let li = 0; li < LAYERS.length; li++) {
-        const L = LAYERS[li];
-        const open = 0.35 + 0.65 * bloom;
+        const wx = p.cosPhi * rad;
+        const wz = p.sinPhi * rad;
+        const rx = wx * cy - wz * sy;
+        const rz = wx * sy + wz * cy;
+        const ry = wy * cx - rz * sx;
+        const depth = wy * sx + rz * cx;
+        const persp = 3.2 / (3.2 - depth * 0.42);
+        p.x = centerX + rx * scale * persp;
+        p.y = centerY - ry * scale * persp;
+        p.depth = depth;
 
-        for (let i = 0; i < L.k; i++) {
-          const basePhi = (Math.PI * 2 * i) / L.k + li * 0.72;
-          const arcSpan = (Math.PI * 2) / L.k * 0.82; // зазор между соседними лепестками
-
-          for (let ri = 0; ri < L.rows; ri++) {
-            const u = (ri + 1) / L.rows; // 0.25..1 (от основания к яркому краю лепестка)
-            const isEdge = (ri === L.rows - 1);
-            const r = mix(L.r0, L.r1, u) * open;
-            const y = L.h * (1 - u * 0.35) + Math.pow(u, 2) * L.curl * 0.14 * open;
-
-            const nChars = Math.max(5, Math.floor(L.chars * (0.55 + 0.45 * u)));
-            for (let ci = 0; ci < nChars; ci++) {
-              const v = ci / (nChars - 1); // 0..1 вдоль дуги лепестка
-              const angleOffset = (v - 0.5) * arcSpan * (0.75 + 0.35 * u);
-              const phi = basePhi + angleOffset;
-
-              // Выгибаем лепесток наружу по центру (форма чашечки)
-              const cup = Math.sin(v * Math.PI);
-              const rad = r * (0.86 + 0.18 * cup);
-              const wx = Math.cos(phi) * rad;
-              const wz = Math.sin(phi) * rad;
-              const wy = y + cup * 0.08 * (1 + u * 0.4);
-
-              const p = projectPoint(wx, wy, wz, cy, sy, cx, sx, centerX, centerY, scale);
-
-              // Считаем угол поворота буквы вдоль дуги лепестка
-              const phi2 = phi + 0.08;
-              const p2 = projectPoint(
-                Math.cos(phi2) * rad,
-                wy,
-                Math.sin(phi2) * rad,
-                cy, sy, cx, sx, centerX, centerY, scale
-              );
-              const ang = Math.atan2(p2.y - p.y, p2.x - p.x);
-
-              // Контраст: тёмная глубина -> яркий неон -> белый блик на краю
-              const edgeGlow = isEdge ? 1.0 : Math.pow(u, 1.8) * 0.65;
-              const centerBoost = li === 0 ? 0.35 : 0;
-              const s = Math.max(0.12, Math.min(1.0, edgeGlow + centerBoost * 0.6 + cup * 0.15 - (1 - u) * 0.35));
-
-              const cr = Math.floor(mix(95, 255, Math.pow(s, 0.7)));
-              const cg = Math.floor(mix(8, 220, Math.pow(s, 2.3)));
-              const cb = Math.floor(mix(38, 238, Math.pow(s, 1.6)));
-
-              const size = Math.max(7.5, Math.min(11.5, (7.8 + li * 0.75) * p.persp));
-              const ch = WORD[(ci + ri * 2 + i) % WORD.length];
-
-              glyphs.push({
-                x: p.x,
-                y: p.y,
-                depth: p.depth,
-                ang,
-                ch,
-                r: cr, g: cg, b: cb,
-                s,
-                size,
-                isEdge
-              });
-            }
-          }
-        }
+        const wx2 = p.cosPhi2 * rad;
+        const wz2 = p.sinPhi2 * rad;
+        const rx2 = wx2 * cy - wz2 * sy;
+        const rz2 = wx2 * sy + wz2 * cy;
+        const ry2 = wy * cx - rz2 * sx;
+        const persp2 = 3.2 / (3.2 - (wy * sx + rz2 * cx) * 0.42);
+        p.ang = Math.atan2((centerY - ry2 * scale * persp2) - p.y, (centerX + rx2 * scale * persp2) - p.x);
       }
 
-      // Сортируем по глубине (дальние рисуются первыми, ближние поверх)
-      glyphs.sort((a, b) => a.depth - b.depth);
+      pointsPool.sort((a, b) => a.depth - b.depth);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.font = '700 10.5px "SF Mono", "JetBrains Mono", monospace';
 
-      for (let i = 0; i < glyphs.length; i++) {
-        const g = glyphs[i];
-        ctx.save();
-        ctx.translate(g.x, g.y);
-        ctx.rotate(g.ang);
-        ctx.font = `${g.isEdge ? '800' : '600'} ${g.size.toFixed(1)}px 'SF Mono', 'JetBrains Mono', monospace`;
-        ctx.fillStyle = `rgb(${g.r},${g.g},${g.b})`;
-        if (g.isEdge || g.s > 0.76) {
-          ctx.shadowColor = `rgba(255, 110, 175, 0.9)`;
-          ctx.shadowBlur = g.isEdge ? 9 : 5;
-        } else {
-          ctx.shadowBlur = 0;
-        }
-        ctx.fillText(g.ch, 0, 0);
-        ctx.restore();
+      for (let i = 0; i < pointsPool.length; i++) {
+        const p = pointsPool[i];
+        const cosA = Math.cos(p.ang);
+        const sinA = Math.sin(p.ang);
+        ctx.setTransform(cosA, sinA, -sinA, cosA, p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.ch, 0, 0);
       }
-      ctx.shadowBlur = 0;
-      lastGlyphs = glyphs;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     } else {
-      // Фаза распада на частицы
       if (!dissolved) {
         dissolved = true;
-        buildParticles(lastGlyphs);
+        buildParticles();
       }
-      const dt = 0.016;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.font = '700 10px "SF Mono", "JetBrains Mono", monospace';
 
-      for (const p of particles) {
-        p.x += p.vx * dt;
-        p.y += p.vy * dt + Math.sin(t * 3 + p.phase) * 0.45;
-        p.life -= 0.014;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.x += p.vx * 0.016;
+        p.y += p.vy * 0.016 + Math.sin(t * 3 + p.phase) * 0.45;
+        p.life -= 0.016;
         if (p.life <= 0) continue;
 
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.ang);
-        ctx.font = `700 ${p.size.toFixed(1)}px 'SF Mono', 'JetBrains Mono', monospace`;
+        const cosA = Math.cos(p.ang);
+        const sinA = Math.sin(p.ang);
+        ctx.setTransform(cosA, sinA, -sinA, cosA, p.x, p.y);
         ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${p.life.toFixed(2)})`;
         ctx.fillText(p.ch, 0, 0);
-        ctx.restore();
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     requestAnimationFrame(drawFrame);
