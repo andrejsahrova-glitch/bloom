@@ -14,7 +14,7 @@
   }
 
   body {
-    background: #000000;
+    background: radial-gradient(circle at 50% 42%, #1a0610 0%, #070205 55%, #000000 100%);
     color: #ffffff;
     font-family: 'SF Mono', 'JetBrains Mono', 'Courier New', monospace;
     height: 100vh;
@@ -24,15 +24,22 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 18px 12px 14px;
+    padding: 22px 14px 16px;
   }
 
   #title {
-    font-size: 20px;
-    letter-spacing: 0.6px;
-    color: #f2f2f2;
-    margin-top: 6px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    color: #ffeaf2;
+    text-shadow: 0 0 18px rgba(255, 75, 145, 0.75), 0 0 4px rgba(255, 180, 210, 0.9);
     z-index: 2;
+    animation: pulseTitle 3.5s ease-in-out infinite;
+  }
+
+  @keyframes pulseTitle {
+    0%, 100% { opacity: 0.9; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.03); }
   }
 
   #stage {
@@ -45,22 +52,40 @@
     overflow: hidden;
   }
 
+  /* Мягкий неоновый ореол без нагрузки на Canvas */
+  .glow-bg {
+    position: absolute;
+    width: 280px;
+    height: 280px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 45, 130, 0.28) 0%, rgba(190, 20, 85, 0.12) 45%, rgba(0, 0, 0, 0) 75%);
+    pointer-events: none;
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.95); opacity: 0.85; }
+    50% { transform: scale(1.12); opacity: 1; }
+  }
+
   canvas#c {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
     max-width: 480px;
     max-height: 480px;
-    background: radial-gradient(circle at 50% 50%, rgba(255, 50, 125, 0.22) 0%, rgba(160, 15, 70, 0.08) 40%, rgba(0, 0, 0, 0) 70%);
+    z-index: 1;
   }
 
   .code-window {
     width: 100%;
     max-width: 460px;
-    background: #0c0d10;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
+    background: rgba(12, 10, 14, 0.88);
+    border: 1px solid rgba(255, 120, 175, 0.18);
+    border-radius: 16px;
     overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85), 0 0 24px rgba(255, 50, 120, 0.08);
     z-index: 2;
   }
 
@@ -68,8 +93,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
-    background: #14151a;
+    padding: 9px 14px;
+    background: rgba(24, 18, 26, 0.9);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   }
 
@@ -79,7 +104,11 @@
   .dot.y { background: #ffbd2e; }
   .dot.g { background: #27c93f; }
 
-  .filename { font-size: 12px; color: #9aa0a6; }
+  .filename {
+    font-size: 12px;
+    color: #b4a7b8;
+    letter-spacing: 0.3px;
+  }
 
   .code-body {
     padding: 8px 0;
@@ -103,14 +132,14 @@
   }
 
   .code-line.active {
-    background: rgba(255, 255, 255, 0.07);
+    background: linear-gradient(90deg, rgba(255, 80, 150, 0.16) 0%, rgba(255, 80, 150, 0.02) 100%);
     border-left: 2px solid #ff5da2;
   }
 
   .ln {
     width: 24px;
     flex-shrink: 0;
-    color: #4f5561;
+    color: #5c4f61;
     text-align: right;
     margin-right: 10px;
   }
@@ -118,7 +147,7 @@
   .kw { color: #ff79c6; }
   .fn { color: #8be9fd; }
   .num { color: #bd93f9; }
-  .str { color: #f1fa8c; }
+  .str { color: #ffe08a; }
 </style>
 </head>
 <body>
@@ -126,6 +155,7 @@
   <div id="title">люблю тебя</div>
 
   <div id="stage">
+    <div class="glow-bg"></div>
     <canvas id="c"></canvas>
   </div>
 
@@ -160,28 +190,28 @@
     '<span class="kw">def</span> <span class="fn">shade</span>(normal, light=(-<span class="num">0.45</span>, -<span class="num">0.70</span>, <span class="num">0.55</span>)):',
     '    diffuse = max(<span class="num">0.0</span>, dot(normal, light))',
     '    rim = (<span class="num">1</span> - abs(normal.y)) ** <span class="num">2</span> * <span class="num">0.35</span>',
-    '    <span class="kw">return</span> <span class="num">0.10</span> + <span class="num">0.78</span> * diffuse + rim',
+    '    <span class="kw">return</span> <span class="num">0.12</span> + <span class="num">0.80</span> * diffuse + rim',
     '',
     '<span class="kw">def</span> <span class="fn">render</span>(screen, t):',
-    '    bloom = ease((t - <span class="num">0.7</span>) / <span class="num">4.3</span>)',
+    '    bloom = ease((t - <span class="num">0.6</span>) / <span class="num">4.0</span>)',
     '    <span class="kw">for</span> layer, (k, _) <span class="kw">in</span> enumerate(LAYERS):',
     '        <span class="kw">for</span> i <span class="kw">in</span> range(k):',
     '            <span class="kw">for</span> u, v <span class="kw">in</span> spiral_grid(layer, i):',
     '                p = project(petal(layer, i, u, v, bloom))',
     '                ch = WORD[(u + v) % len(WORD)]',
-    '                screen.put(p, ch, pink(shade(n)))',
+    '                screen.put(p, ch, neon_pink(shade(n)))',
     '',
     '<span class="kw">def</span> <span class="fn">dissolve</span>(screen, t):',
     '    <span class="kw">for</span> p <span class="kw">in</span> screen.particles():',
     '        p.x += p.vx * dt',
     '        p.y += math.sin(t * <span class="num">3</span> + p.phase) * <span class="num">18</span> * dt',
-    '        p.fade(<span class="num">1.7</span>)',
+    '        p.fade(<span class="num">1.6</span>)',
     '',
     '<span class="kw">def</span> <span class="fn">main</span>():',
     '    screen = Screen(title=<span class="str">"люблю тебя"</span>)',
     '    <span class="kw">while</span> screen.open:',
-    '        t = screen.time % <span class="num">15</span>',
-    '        render(screen, t) <span class="kw">if</span> t &lt; <span class="num">10.6</span> <span class="kw">else</span> dissolve(screen, t)',
+    '        t = screen.time % <span class="num">16</span>',
+    '        render(screen, t) <span class="kw">if</span> t &lt; <span class="num">11.4</span> <span class="kw">else</span> dissolve(screen, t)',
     '        screen.flip(fps=<span class="num">60</span>)'
   ];
 
@@ -230,37 +260,39 @@
     return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
   }
 
+  // 6 пышных слоёв розы с чёткой глубиной
   const LAYERS = [
-    { k: 4, r0: 0.09, r1: 0.30, h: 0.26, curl: 0.28, rows: 2, chars: 6 },
-    { k: 5, r0: 0.20, r1: 0.50, h: 0.22, curl: 0.45, rows: 2, chars: 8 },
-    { k: 6, r0: 0.32, r1: 0.74, h: 0.16, curl: 0.62, rows: 3, chars: 10 },
-    { k: 7, r0: 0.48, r1: 0.98, h: 0.08, curl: 0.78, rows: 3, chars: 12 },
-    { k: 8, r0: 0.64, r1: 1.24, h: -0.02, curl: 0.92, rows: 3, chars: 14 }
+    { k: 4, r0: 0.06, r1: 0.24, h: 0.28, curl: 0.22, rows: 2, chars: 6 },
+    { k: 5, r0: 0.16, r1: 0.42, h: 0.24, curl: 0.38, rows: 2, chars: 8 },
+    { k: 6, r0: 0.28, r1: 0.64, h: 0.19, curl: 0.54, rows: 2, chars: 10 },
+    { k: 7, r0: 0.42, r1: 0.86, h: 0.12, curl: 0.70, rows: 3, chars: 12 },
+    { k: 8, r0: 0.58, r1: 1.08, h: 0.04, curl: 0.86, rows: 3, chars: 14 },
+    { k: 9, r0: 0.74, r1: 1.28, h: -0.05, curl: 1.00, rows: 2, chars: 15 }
   ];
 
-  // Предвычисленные цвета и точки — минимум работы внутри цикла анимации
+  // Предвычисленная сетка букв с сочным розово-белым градиентом
   const pointsPool = [];
   for (let li = 0; li < LAYERS.length; li++) {
     const L = LAYERS[li];
     for (let i = 0; i < L.k; i++) {
-      const basePhi = (Math.PI * 2 * i) / L.k + li * 0.72;
-      const arcSpan = (Math.PI * 2) / L.k * 0.82;
+      const basePhi = (Math.PI * 2 * i) / L.k + li * 0.68;
+      const arcSpan = (Math.PI * 2) / L.k * 0.84;
       for (let ri = 0; ri < L.rows; ri++) {
         const u = (ri + 1) / L.rows;
         const isEdge = (ri === L.rows - 1);
-        const nChars = Math.max(4, Math.floor(L.chars * (0.55 + 0.45 * u)));
+        const nChars = Math.max(4, Math.floor(L.chars * (0.58 + 0.42 * u)));
         for (let ci = 0; ci < nChars; ci++) {
           const v = ci / (nChars - 1);
-          const phi = basePhi + (v - 0.5) * arcSpan * (0.75 + 0.35 * u);
+          const phi = basePhi + (v - 0.5) * arcSpan * (0.76 + 0.34 * u);
           const cup = Math.sin(v * Math.PI);
 
-          const edgeGlow = isEdge ? 1.0 : Math.pow(u, 1.8) * 0.65;
-          const centerBoost = li === 0 ? 0.35 : 0;
-          const s = Math.max(0.15, Math.min(1.0, edgeGlow + centerBoost * 0.6 + cup * 0.15 - (1 - u) * 0.35));
+          const edgeGlow = isEdge ? 1.0 : Math.pow(u, 1.7) * 0.62;
+          const centerBoost = li === 0 ? 0.38 : 0;
+          const s = Math.max(0.14, Math.min(1.0, edgeGlow + centerBoost * 0.55 + cup * 0.16 - (1 - u) * 0.32));
 
-          const r = Math.floor(mix(95, 255, Math.pow(s, 0.7)));
-          const g = Math.floor(mix(8, 220, Math.pow(s, 2.3)));
-          const b = Math.floor(mix(38, 238, Math.pow(s, 1.6)));
+          const r = Math.floor(mix(105, 255, Math.pow(s, 0.65)));
+          const g = Math.floor(mix(10, 228, Math.pow(s, 2.2)));
+          const b = Math.floor(mix(48, 244, Math.pow(s, 1.55)));
 
           pointsPool.push({
             li, u, cup,
@@ -276,17 +308,29 @@
     }
   }
 
+  // Лёгкие летающие искорки вокруг розы
+  const sparks = [];
+  for (let i = 0; i < 24; i++) {
+    sparks.push({
+      ang: Math.random() * Math.PI * 2,
+      rad: 0.42 + Math.random() * 0.34,
+      speed: (Math.random() * 0.25 + 0.12) * (Math.random() > 0.5 ? 1 : -1),
+      yOff: (Math.random() - 0.5) * 0.6,
+      phase: Math.random() * Math.PI * 2,
+      size: Math.random() * 1.8 + 1.0
+    });
+  }
+
   let particles = [];
   let dissolved = false;
   const startTime = performance.now();
-  const cx = Math.cos(0.88), sx = Math.sin(0.88);
 
   function buildParticles() {
     particles = pointsPool.map(p => ({
       x: p.x,
       y: p.y,
-      vx: (Math.random() - 0.5) * 55 + (p.x - W / 2) * 0.45,
-      vy: (Math.random() - 0.7) * 50 - 15,
+      vx: (Math.random() - 0.5) * 60 + (p.x - W / 2) * 0.48,
+      vy: (Math.random() - 0.72) * 52 - 14,
       phase: Math.random() * Math.PI * 2,
       ch: p.ch,
       r: p.r, g: p.g, b: p.b,
@@ -295,28 +339,42 @@
   }
 
   function drawFrame(now) {
-    const t = ((now - startTime) / 1000) % 15;
+    const t = ((now - startTime) / 1000) % 16;
     ctx.clearRect(0, 0, W, H);
 
     if (t < 1.0) updateCodeScroll(29 + Math.floor(t * 4));
-    else if (t < 5.0) updateCodeScroll(Math.floor(((t - 1.0) / 4.0) * 12));
-    else if (t < 10.6) updateCodeScroll(13 + Math.floor(((t - 5.0) / 5.6) * 8));
-    else updateCodeScroll(22 + Math.min(5, Math.floor(((t - 10.6) / 3.0) * 6)));
+    else if (t < 5.2) updateCodeScroll(Math.floor(((t - 1.0) / 4.2) * 12));
+    else if (t < 11.4) updateCodeScroll(13 + Math.floor(((t - 5.2) / 6.2) * 8));
+    else updateCodeScroll(22 + Math.min(5, Math.floor(((t - 11.4) / 3.0) * 6)));
 
-    if (t < 10.6) {
+    const scale = Math.min(W, H) * 0.35;
+    const centerX = W / 2;
+    const centerY = H / 2 + 2;
+
+    // Рисуем летающие искорки вокруг цветка
+    for (let i = 0; i < sparks.length; i++) {
+      const sp = sparks[i];
+      const a = sp.ang + t * sp.speed;
+      const sx = centerX + Math.cos(a) * scale * sp.rad * 1.65;
+      const sy = centerY + Math.sin(a * 0.8 + sp.phase) * scale * 0.62 + sp.yOff * scale * 0.7;
+      const alpha = 0.25 + 0.55 * Math.abs(Math.sin(t * 1.8 + sp.phase));
+      ctx.fillStyle = `rgba(255,190,220,${alpha.toFixed(2)})`;
+      ctx.fillRect(sx, sy, sp.size, sp.size);
+    }
+
+    if (t < 11.4) {
       dissolved = false;
-      const open = 0.35 + 0.65 * ease((t - 0.2) / 3.6);
-      const yaw = t * 0.38;
+      const open = 0.32 + 0.68 * ease((t - 0.15) / 3.8);
+      const yaw = t * 0.42;
+      const tilt = 0.86 + Math.sin(t * 0.7) * 0.08; // живое плавное покачивание бутона
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const scale = Math.min(W, H) * 0.36;
-      const centerX = W / 2;
-      const centerY = H / 2 + 4;
+      const cx = Math.cos(tilt), sx = Math.sin(tilt);
 
       for (let i = 0; i < pointsPool.length; i++) {
         const p = pointsPool[i];
         const L = LAYERS[p.li];
-        const rad = (L.r0 + (L.r1 - L.r0) * p.u) * open * (0.86 + 0.18 * p.cup);
-        const wy = L.h * (1 - p.u * 0.35) + p.u * p.u * L.curl * 0.14 * open + p.cup * 0.08 * (1 + p.u * 0.4);
+        const rad = (L.r0 + (L.r1 - L.r0) * p.u) * open * (0.85 + 0.20 * p.cup);
+        const wy = L.h * (1 - p.u * 0.32) + p.u * p.u * L.curl * 0.15 * open + p.cup * 0.085 * (1 + p.u * 0.42);
 
         const wx = p.cosPhi * rad;
         const wz = p.sinPhi * rad;
@@ -345,8 +403,8 @@
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         p.x += p.vx * 0.016;
-        p.y += p.vy * 0.016 + Math.sin(t * 3 + p.phase) * 0.45;
-        p.life -= 0.016;
+        p.y += p.vy * 0.016 + Math.sin(t * 3 + p.phase) * 0.48;
+        p.life -= 0.015;
         if (p.life <= 0) continue;
         ctx.fillStyle = `rgba(${p.r},${p.g},${p.b},${p.life.toFixed(2)})`;
         ctx.fillText(p.ch, p.x, p.y);
