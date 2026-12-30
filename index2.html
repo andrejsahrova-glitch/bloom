@@ -131,7 +131,6 @@
   .fn { color: #8be9fd; }
   .num { color: #bd93f9; }
   .str { color: #f1fa8c; }
-  .op { color: #ff79c6; }
 </style>
 </head>
 <body>
@@ -157,12 +156,12 @@
   </div>
 
 <script>
-  // ===== НАСТРОЙКИ (можешь менять) =====
-  const WORD = "длятебя";     // слово, из которого состоит цветок
-  const TITLE_TEXT = "для тебя:"; // надпись сверху
+  // ===== НАСТРОЙКИ =====
+  const WORD = "длятебя";
+  const TITLE_TEXT = "для тебя:";
   document.getElementById("title").textContent = TITLE_TEXT;
 
-  // ===== ОКНО С КОДОМ СНИЗУ (как на видео) =====
+  // ===== ОКНО С КОДОМ СНИЗУ =====
   const pyCode = [
     '<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):',
     '    k, length = LAYERS[layer]',
@@ -221,11 +220,11 @@
     codeInner.style.transform = `translateY(-${offset}px)`;
   }
 
-  // ===== 3D-РОЗА ИЗ СЛОВ =====
+  // ===== ЧЁТКАЯ 3D-РОЗА С КОНТРАСТОМ И РАЗДЕЛЬНЫМИ ЛЕПЕСТКАМИ =====
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
 
-  const COLS = 58;
+  const COLS = 56;
   const ROWS = 34;
   let cellW = 8, cellH = 12, dpr = 1;
 
@@ -241,30 +240,11 @@
   window.addEventListener('resize', resize);
   resize();
 
-  const LAYERS = [
-    [5, 0.38],
-    [7, 0.62],
-    [9, 0.85],
-    [11, 1.06],
-    [13, 1.24]
-  ];
-
   function mix(a, b, t) { return a + (b - a) * t; }
   function ease(x) {
     x = Math.max(0, Math.min(1, x));
     return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
   }
-
-  function norm(v) {
-    const l = Math.hypot(v[0], v[1], v[2]) || 1;
-    return [v[0] / l, v[1] / l, v[2] / l];
-  }
-
-  function dot(a, b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  }
-
-  const LIGHT = norm([-0.45, -0.70, 0.55]);
 
   let lastPoints = [];
   let particles = [];
@@ -275,14 +255,22 @@
     particles = pts.map(p => ({
       x: p.sx,
       y: p.sy,
-      vx: (Math.random() - 0.5) * 32 + (p.sx - canvas.clientWidth / 2) * 0.25,
-      vy: (Math.random() - 0.7) * 28 - 10,
+      vx: (Math.random() - 0.5) * 40 + (p.sx - canvas.clientWidth / 2) * 0.35,
+      vy: (Math.random() - 0.7) * 35 - 12,
       phase: Math.random() * Math.PI * 2,
       ch: p.ch,
       r: p.r, g: p.g, b: p.b,
       life: 1
     }));
   }
+
+  // Параметрическая роза: чётко разделённые лепестки (k=5,6,7) с зазорами
+  const LAYERS = [
+    { k: 5, rad: 0.36, tilt: 0.25, yOff: 0.16, w: 0.42 },
+    { k: 6, rad: 0.64, tilt: 0.52, yOff: 0.08, w: 0.38 },
+    { k: 7, rad: 0.94, tilt: 0.78, yOff: -0.02, w: 0.35 },
+    { k: 8, rad: 1.24, tilt: 1.02, yOff: -0.14, w: 0.32 }
+  ];
 
   function drawFrame(now) {
     const elapsed = (now - startTime) / 1000;
@@ -292,7 +280,6 @@
 
     ctx.clearRect(0, 0, W, H);
 
-    // Скролл кода синхронно с фазой анимации
     if (t < 1.0) updateCodeScroll(34 + Math.floor(t * 4));
     else if (t < 5.0) updateCodeScroll(Math.floor(((t - 1.0) / 4.0) * 12));
     else if (t < 10.6) updateCodeScroll(14 + Math.floor(((t - 5.0) / 5.6) * 12));
@@ -300,58 +287,83 @@
 
     if (t < 10.6) {
       dissolved = false;
-      const bloom = ease((t - 0.4) / 4.2);
-      const yaw = t * 0.42;
+      const bloom = ease((t - 0.3) / 3.8);
+      const yaw = t * 0.48;
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const tiltCam = 0.52;
-      const cx = Math.cos(tiltCam), sx = Math.sin(tiltCam);
+      const camTilt = 0.68; // взгляд чуть сверху, чтобы читалась спираль розы
+      const cx = Math.cos(camTilt), sx = Math.sin(camTilt);
 
       const zbuf = new Float32Array(COLS * ROWS);
       zbuf.fill(Infinity);
       const chars = new Array(COLS * ROWS);
       const colors = new Array(COLS * ROWS);
 
-      const scale = Math.min(W, H) * 0.34;
+      const scale = Math.min(W, H) * 0.33;
       const centerX = W / 2;
-      const centerY = H / 2 + 6;
+      const centerY = H / 2 + 8;
 
-      for (let layer = 0; layer < LAYERS.length; layer++) {
-        const [k, baseLen] = LAYERS[layer];
-        const length = baseLen * (0.28 + 0.72 * bloom);
+      // Рисуем стебель (только снизу, тонко)
+      for (let i = 0; i < 14; i++) {
+        const syPos = -0.18 - i * 0.09;
+        const sxPos = Math.sin(i * 0.35) * 0.05;
+        let rx = sxPos * cy;
+        let rz = sxPos * sy;
+        let ry = syPos * cx - rz * sx;
+        let depth = syPos * sx + rz * cx;
 
-        for (let i = 0; i < k; i++) {
-          const phi = (Math.PI * 2 * i) / k + layer * 0.67;
+        const persp = 3.2 / (3.2 - depth * 0.4);
+        const gx = Math.floor((centerX + rx * scale * persp) / cellW);
+        const gy = Math.floor((centerY - ry * scale * persp) / cellH);
+        if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+          const idx = gy * COLS + gx;
+          if (depth < zbuf[idx]) {
+            zbuf[idx] = depth;
+            chars[idx] = '|';
+            colors[idx] = [48, 210, 120, 0.75];
+          }
+        }
+      }
+
+      // Рисуем лепестки с контрастом по краям и тенью в центре
+      for (let li = 0; li < LAYERS.length; li++) {
+        const L = LAYERS[li];
+        const length = L.rad * (0.3 + 0.7 * bloom);
+        const tilt = mix(0.18, L.tilt, bloom);
+
+        for (let i = 0; i < L.k; i++) {
+          const phi = (Math.PI * 2 * i) / L.k + li * 0.62;
           const cp = Math.cos(phi), sp = Math.sin(phi);
-          const tilt = mix(0.08, 0.28 + layer * 0.21, bloom);
-          const curl = mix(0.55, 0.25 + layer * 0.08, bloom);
 
           for (let iu = 0; iu < 18; iu++) {
-            const u = (iu + 0.5) / 18;
-            const a = tilt + curl * u * u;
+            const u = (iu + 0.5) / 18; // от основания к краю лепестка
+            // Загиб кончика лепестка наружу
+            const curl = u * u * 0.65 * bloom;
+            const a = tilt + curl;
             const ca = Math.cos(a), sa = Math.sin(a);
-            const wMax = length * Math.pow(Math.sin(Math.PI * u), 0.72) * 0.56;
+
+            // Узкое основание и широкая скруглённая вершина с зазорами
+            const width = length * L.w * Math.sin(Math.pow(u, 0.75) * Math.PI);
 
             for (let iv = 0; iv < 15; iv++) {
-              const v = (iv / 14) * 2 - 1;
+              const v = (iv / 14) * 2 - 1; // -1..1 по ширине лепестка
               const r = u * length;
               const lx = r * sa;
-              const lz = v * wMax;
-              const ly = r * ca - 0.15 * length * v * v;
+              const lz = v * width;
+              // Выгнутость чашечки лепестка
+              const ly = r * ca + L.yOff - (v * v) * 0.22 * length;
 
-              // Поворот лепестка вокруг оси цветка
-              let wx = lx * cp - lz * sp;
-              let wz = lx * sp + lz * cp;
-              let wy = ly;
+              const wx = lx * cp - lz * sp;
+              const wz = lx * sp + lz * cp;
+              const wy = ly;
 
-              // Вращение камеры (yaw + tilt)
-              let rx = wx * cy - wz * sy;
-              let rz = wx * sy + wz * cy;
-              let ry = wy * cx - rz * sx;
-              let depth = wy * sx + rz * cx;
+              const rx = wx * cy - wz * sy;
+              const rz = wx * sy + wz * cy;
+              const ry = wy * cx - rz * sx;
+              const depth = wy * sx + rz * cx;
 
-              const persp = 3.2 / (3.2 - depth * 0.45);
+              const persp = 3.1 / (3.1 - depth * 0.42);
               const px = centerX + rx * scale * persp;
-              const py = centerY - (ry - 0.25) * scale * persp;
+              const py = centerY - ry * scale * persp;
 
               const gx = Math.floor(px / cellW);
               const gy = Math.floor(py / cellH);
@@ -361,23 +373,18 @@
               if (depth < zbuf[idx]) {
                 zbuf[idx] = depth;
 
-                // Нормаль и освещение
-                const nx = rx * 0.8 + cp * 0.2;
-                const ny = ry * 0.8 + 0.3;
-                const nz = depth * 0.6 + 0.5;
-                const n = norm([nx, ny, nz]);
+                // Яркий кант по краю лепестка (u ближе к 1 или |v| ближе к 1)
+                const edge = Math.max(Math.pow(u, 2.2), Math.pow(Math.abs(v), 2.8));
+                // Сильная тень в глубине цветка, чтобы слои НЕ сливались в кашу
+                const layerShade = 0.25 + (li / (LAYERS.length - 1)) * 0.45;
+                const s = Math.max(0.08, Math.min(1.0, layerShade * u + edge * 0.58));
 
-                const diffuse = Math.max(0, dot(n, LIGHT));
-                const rim = Math.pow(1 - Math.abs(n[1]), 2) * 0.45;
-                let s = 0.14 + 0.78 * diffuse + rim;
-                s = Math.max(0.15, Math.min(1.0, s));
+                // Резкий контраст: тёмно-бордовый -> неоново-розовый -> белый блик по краям
+                const cr = Math.floor(mix(55, 255, Math.pow(s, 0.85)));
+                const cg = Math.floor(mix(5, 225, Math.pow(s, 2.5)));
+                const cb = Math.floor(mix(30, 240, Math.pow(s, 1.7)));
 
-                // Градиент: тёмно-малиновый -> ярко-розовый -> бело-розовый блик
-                const cr = Math.floor(mix(120, 255, s));
-                const cg = Math.floor(mix(12, 200, Math.pow(s, 1.9)));
-                const cb = Math.floor(mix(65, 225, Math.pow(s, 1.45)));
-
-                chars[idx] = WORD[(gx + gy * 3) % WORD.length];
+                chars[idx] = WORD[(gx + gy * 2) % WORD.length];
                 colors[idx] = [cr, cg, cb, s];
               }
             }
@@ -400,9 +407,9 @@
           const syPos = gy * cellH + cellH / 2;
 
           ctx.fillStyle = `rgb(${r},${g},${b})`;
-          if (s > 0.72) {
-            ctx.shadowColor = `rgba(${r},${g},${b},0.85)`;
-            ctx.shadowBlur = 7;
+          if (s > 0.78) {
+            ctx.shadowColor = `rgba(${r},${g},${b},0.9)`;
+            ctx.shadowBlur = 8;
           } else {
             ctx.shadowBlur = 0;
           }
@@ -416,7 +423,6 @@
       ctx.shadowBlur = 0;
       lastPoints = pts;
     } else {
-      // Фаза распада (dissolve)
       if (!dissolved) {
         dissolved = true;
         buildParticles(lastPoints);
