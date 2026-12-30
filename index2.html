@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>bloom.py</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Caveat:wght@600&display=swap');
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 45%, #1d0c1c 0%, #09060d 75%, #050307 100%);
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  canvas#bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .terminal {
+    position: relative;
+    z-index: 2;
+    width: 92%;
+    max-width: 420px;
+    background: rgba(15, 10, 22, 0.72);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 105, 180, 0.28);
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 40px rgba(255, 64, 129, 0.15);
+    overflow: hidden;
+    transform: translateY(0);
+    animation: floatCard 6s ease-in-out infinite;
+  }
+
+  @keyframes floatCard {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .dots {
+    display: flex;
+    gap: 7px;
+  }
+
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+  }
+  .dot.r { background: #ff5f56; box-shadow: 0 0 8px #ff5f5688; }
+  .dot.y { background: #ffbd2e; box-shadow: 0 0 8px #ffbd2e88; }
+  .dot.g { background: #27c93f; box-shadow: 0 0 8px #27c93f88; }
+
+  .title {
+    font-size: 12px;
+    color: rgba(255, 200, 225, 0.7);
+    letter-spacing: 0.8px;
+  }
+
+  .status {
+    font-size: 11px;
+    color: #27c93f;
+    opacity: 0.85;
+  }
+
+  .content {
+    padding: 20px 18px 26px;
+    min-height: 360px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #code-area {
+    width: 100%;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #c9d1d9;
+    text-align: left;
+    margin-bottom: 14px;
+    min-height: 68px;
+  }
+
+  .kw { color: #ff79c6; }
+  .fn { color: #8be9fd; }
+  .str { color: #f1fa8c; }
+  .cm { color: #6272a4; }
+
+  #flower-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 210px;
+  }
+
+  #flower {
+    white-space: pre;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    line-height: 1.08;
+    font-weight: 600;
+    text-align: center;
+    color: #ff4f9a;
+    text-shadow:
+      0 0 6px rgba(255, 79, 154, 0.9),
+      0 0 18px rgba(255, 42, 127, 0.55),
+      0 0 32px rgba(255, 42, 127, 0.35);
+    transition: opacity 0.5s ease, transform 0.6s ease;
+  }
+
+  .stem {
+    color: #38e58d;
+    text-shadow: 0 0 8px rgba(56, 229, 141, 0.65);
+  }
+
+  #message {
+    margin-top: 12px;
+    font-family: 'Caveat', cursive;
+    font-size: 32px;
+    color: #ffd6e7;
+    text-shadow: 0 0 12px rgba(255, 105, 180, 0.85), 0 0 25px rgba(255, 20, 147, 0.5);
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+    transition: all 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #message.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  #hint {
+    position: fixed;
+    bottom: 18px;
+    width: 100%;
+    text-align: center;
+    font-size: 11px;
+    color: rgba(255, 192, 220, 0.45);
+    z-index: 2;
+    letter-spacing: 1px;
+    pointer-events: none;
+    animation: pulse 2.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.75; }
+  }
+
+  .tap-heart {
+    position: fixed;
+    pointer-events: none;
+    font-size: 18px;
+    z-index: 5;
+    animation: popHeart 1s ease-out forwards;
+  }
+
+  @keyframes popHeart {
+    0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.4); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<div class="terminal">
+  <div class="header">
+    <div class="dots">
+      <div class="dot r"></div>
+      <div class="dot y"></div>
+      <div class="dot g"></div>
+    </div>
+    <div class="title">bloom.py</div>
+    <div class="status" id="status">● running</div>
+  </div>
+
+  <div class="content">
+    <div id="code-area"></div>
+    <div id="flower-wrap">
+      <div id="flower"></div>
+    </div>
+    <div id="message">для тебя ❤</div>
+  </div>
+</div>
+
+<div id="hint">нажми на экран ✨</div>
+
+<script>
+  // --- 1. ФОНОВЫЕ ИСКРЫ И ЛЕПЕСТКИ ---
+  const canvas = document.getElementById('bg');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [];
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  class Particle {
+    constructor() { this.reset(true); }
+    reset(init = false) {
+      this.x = Math.random() * W;
+      this.y = init ? Math.random() * H : -15;
+      this.size = Math.random() * 2.6 + 1;
+      this.speedY = Math.random() * 0.7 + 0.25;
+      this.speedX = (Math.random() - 0.5) * 0.45;
+      this.alpha = Math.random() * 0.55 + 0.2;
+      this.isHeart = Math.random() > 0.78;
+      this.hue = Math.random() > 0.5 ? '#ff5da2' : '#ff99c8';
+    }
+    update() {
+      this.y += this.speedY;
+      this.x += this.speedX + Math.sin(this.y * 0.015) * 0.2;
+      if (this.y > H + 20) this.reset();
+    }
+    draw() {
+      ctx.save();
+      ctx.globalAlpha = this.alpha;
+      ctx.fillStyle = this.hue;
+      if (this.isHeart) {
+        ctx.font = `${this.size * 5}px serif`;
+        ctx.fillText('❤', this.x, this.y);
+      } else {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  for (let i = 0; i < 48; i++) particles.push(new Particle());
+
+  function animateBg() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach(p => { p.update(); p.draw(); });
+    requestAnimationFrame(animateBg);
+  }
+  animateBg();
+
+  // --- 2. ЭФФЕКТ ПЕЧАТИ КОДА ---
+  const codeLines = [
+    '<span class="cm"># запускаем магию...</span>',
+    '<span class="kw">from</span> heart <span class="kw">import</span> <span class="fn">bloom</span>',
+    '<span class="fn">bloom</span>(to=<span class="str">"для тебя"</span>, glow=<span class="kw">True</span>)'
+  ];
+  const codeArea = document.getElementById('code-area');
+
+  async function typeCode() {
+    for (let line of codeLines) {
+      const div = document.createElement('div');
+      codeArea.appendChild(div);
+      div.innerHTML = line;
+      div.style.opacity = '0';
+      div.style.transform = 'translateX(-6px)';
+      div.style.transition = 'all 0.45s ease';
+      await new Promise(r => setTimeout(r, 80));
+      div.style.opacity = '1';
+      div.style.transform = 'translateX(0)';
+      await new Promise(r => setTimeout(r, 480));
+    }
+  }
+
+  // --- 3. КАДРЫ РАСПУСКАЮЩЕЙСЯ РОЗЫ ---
+  const frames = [
+`
+         .
+         |
+        /|\\
+         |`,
+`
+         .
+        ( )
+         |
+       \\ | /
+         |`,
+`
+        .-.
+       ( * )
+        '-'
+       \\ | /
+        \\|/
+         |`,
+`
+      .::@::.
+     ::@@@@@::
+      '::@::'
+         |
+      \\  |  /
+       \\ | /
+         |`,
+`
+    .:@@@@@@@:.
+   :@@@(@*@)@@@:
+   :@@@@@@@#@@@:
+    ':@@@@@@@:'
+         |
+      \\  |  /
+    ---\\ | /---
+         |
+        /|\\`,
+`
+     _.,---,._
+   .:@@#####@@:.
+  :@@@#@*@#@#@@@:
+ :@@@@#@@@@@#@@@@:
+  :@@@#@###@#@@@:
+   ':@@#####@@:'
+     ''-----''
+         |
+     _   |   _
+    ( \\  |  / )
+     '-\\ | /-'
+        \\|/
+         |
+        /|\\`,
+`
+     _,@@@@@,_
+   .:@@@@@@@@@:.
+  :@@@.#####.@@@:
+ :@@@.#@*@*@#.@@@:
+ :@@@.#@@@@@#.@@@:
+  :@@@.'###'.@@@:
+   ':@@@@@@@@@:'
+     ''-----''
+         |
+     _   |   _
+    ( \\  |  / )
+     '-\\ | /-'
+        \\|/
+         |
+        /|\\`
+  ];
+
+  const flowerEl = document.getElementById('flower');
+  const msgEl = document.getElementById('message');
+  const statusEl = document.getElementById('status');
+
+  function colorizeStem(text) {
+    return text.split('\n').map((line, idx, arr) => {
+      if (idx >= arr.length - 6) return `<span class="stem">${line}</span>`;
+      return line;
+    }).join('\n');
+  }
+
+  async function startBloom() {
+    await typeCode();
+    for (let i = 0; i < frames.length; i++) {
+      flowerEl.style.opacity = '0.6';
+      flowerEl.style.transform = 'scale(0.96)';
+      await new Promise(r => setTimeout(r, 90));
+      flowerEl.innerHTML = colorizeStem(frames[i]);
+      flowerEl.style.opacity = '1';
+      flowerEl.style.transform = 'scale(1)';
+      await new Promise(r => setTimeout(r, 480));
+    }
+    statusEl.textContent = '● done';
+    statusEl.style.color = '#ff79c6';
+    msgEl.classList.add('show');
+  }
+
+  startBloom();
+
+  // --- 4. САЛЮТ ИЗ СЕРДЕЧЕК ПО КЛИКУ ---
+  document.body.addEventListener('click', (e) => {
+    for (let i = 0; i < 8; i++) {
+      const h = document.createElement('div');
+      h.className = 'tap-heart';
+      h.textContent = ['❤', '💖', '🌸', '✨'][Math.floor(Math.random() * 4)];
+      h.style.left = e.clientX + 'px';
+      h.style.top = e.clientY + 'px';
+      const angle = (Math.PI * 2 / 8) * i + Math.random() * 0.4;
+      const dist = 45 + Math.random() * 55;
+      h.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+      h.style.setProperty('--dy', Math.sin(angle) * dist - 20 + 'px');
+      document.body.appendChild(h);
+      setTimeout(() => h.remove(), 1000);
+    }
+  });
+</script>
+</body>
+</html>
